@@ -57,7 +57,6 @@ Các máy tìm thấy nhau qua dịch vụ miễn phí PeerJS (`0.peerjs.com`); 
 ## Trước khi phát hành
 
 - Đổi `com.example.tramdomdom` thành ID của bạn trong `capacitor.config.json`, dự án Android và dự án Xcode.
-- Thay icon và màn hình chờ mặc định của Capacitor.
 
 ## Mã nguồn
 

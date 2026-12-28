@@ -17,3 +17,4 @@ GoogleService-Info.plist
 *.log
 .vscode/
 .claude/
+*.apk
