@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#fbfaf5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23fbfaf5'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23a86000'/%3E%3C/svg%3E">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="color-scheme" content="light">
+  <title>Tăng Gác Đêm</title>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="hud"><span id="level"></span><div class="stat"><span id="hp"></span><i class="bar"><b id="hp-bar"></b></i></div><div class="stat" id="lamp-stat"><span id="lamp"></span><i class="bar"><b id="lamp-bar"></b></i></div><div class="stat"><span id="speed"></span><i class="bar"><b id="speed-bar"></b></i></div><span id="left"></span><span id="score"></span><canvas id="minimap"></canvas><button id="pause">Dừng</button></div>
+  <div id="stats"><span id="fps"></span><span id="ping"></span></div>
+  <div id="stick-zone"></div><div id="stick"><div id="knob"></div></div>
+  <button id="pulse" class="action"></button>
+  <button id="fire" class="action">Bắn</button>
+  <button id="full" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="enter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="exit" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
+  <div id="layout-bar"><span>Kéo nút tới chỗ bạn muốn</span><button id="layout-reset">Đặt lại</button><button id="layout-done">Xong</button></div>
+  <div id="menu"><h1 id="menu-title"></h1><div id="tabs" role="tablist"></div><p id="menu-text"></p><div id="panel"></div><div id="choices"></div></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

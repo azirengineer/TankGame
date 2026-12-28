@@ -1,0 +1,11 @@
+{
+  "name": "Tăng Gác Đêm",
+  "short_name": "Tăng Gác Đêm",
+  "lang": "vi",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#fbfaf5",
+  "theme_color": "#fbfaf5",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

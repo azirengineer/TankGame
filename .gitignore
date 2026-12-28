@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.env.production.local
+dist-web/
+
+# Cấu hình và khoá riêng của từng máy
+.env
+.env.production
+.env.local
+.env.*.local
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+*.log
+.vscode/
+.claude/
