@@ -120,6 +120,9 @@ function shareMenu() {
     [{ title: 'Quay lại', action: () => home() }], () => home(), qrBox());
 }
 
+// Chỉ Android cho app tự đóng; iPhone thì vuốt lên, trang web thì đóng tab.
+const exitChoice: Choice[] = Capacitor.getPlatform() === 'android' ? [{ title: 'Thoát game', action: () => void App.exitApp() }] : [];
+
 function changeLayout(done: () => void) {
   editLayout(done);
   goBack = () => $('layout-done').click();
@@ -133,7 +136,7 @@ function home(tab: Tab = 'play') {
   const toPlay = tab === 'play' ? null : () => home('play');
   if (tab === 'play') {
     showMenu('Tăng Gác Đêm', `Lái xe tăng bảo vệ ngọn đèn, bắn hạ mọi xe tăng địch.${best ? ` Kỷ lục: ${best}` : ''}${needsHomeScreen ? ' Muốn toàn màn hình trên iPhone: bấm Chia sẻ, chọn Thêm vào MH chính.' : ''}`,
-      [{ title: 'Chơi', action: () => newGame() }, { title: 'Chọn bản đồ', action: levelMenu }, ...(canShare ? [{ title: 'Mở trên điện thoại', action: shareMenu }] : [])], toPlay);
+      [{ title: 'Chơi', action: () => newGame() }, { title: 'Chọn bản đồ', action: levelMenu }, ...(canShare ? [{ title: 'Mở trên điện thoại', action: shareMenu }] : []), ...exitChoice], toPlay);
   } else if (tab === 'room') {
     showMenu('Tăng Gác Đêm', '', [
       { title: 'Tạo phòng online', action: () => connect({ t: 'create', settings: encodeRoom(room), mode: onlineOptions.mode, name: onlineOptions.name }) },
@@ -274,6 +277,7 @@ function pauseMenu() {
     ...fullscreenChoice(pauseMenu),
     { title: 'Cài đặt', action: () => settingsMenu(pauseMenu) },
     { title: 'Về màn hình chính', action: () => home() },
+    ...exitChoice,
   ], play);
 }
 function pause() { if (running) { if (online) onlinePause(); else pauseMenu(); } }
