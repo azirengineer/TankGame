@@ -10,7 +10,7 @@ Tên, hình vẽ, màn chơi và âm thanh đều là nguyên bản.
     npm run dev      # chỉ chạy game; điện thoại cùng Wi-Fi cũng mở được
     npm test         # kiểm thử luật chơi
 
-WASD / mũi tên: đi (giữ Shift: chỉ xoay). Space: bắn. E: xung sáng. Esc: tạm dừng.
+WASD / mũi tên: đi (giữ Shift: chỉ xoay). Chuột: ngắm, bấm trái để bắn. Space: bắn. E: xung sáng. Esc: tạm dừng.
 
 ## Android
 

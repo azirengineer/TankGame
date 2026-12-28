@@ -7,7 +7,7 @@ import type { UpgradeId } from './game.ts';
 import { readInput, resetInput, setupInput } from './input.ts';
 import { themeOf } from './themes.ts';
 import { GROUPS } from './levels.ts';
-import { addEffect, clearEffects, draw, showIntro } from './render.ts';
+import { addEffect, clearEffects, draw, showIntro, toField } from './render.ts';
 import { playSound, unlockAudio } from './audio.ts';
 import { applySettings, settings } from './settings.ts';
 import { decodeRoom, defaultRoom, encodeRoom } from './room.ts';
@@ -385,7 +385,10 @@ function frame(now: number) {
 }
 
 applySettings();
-setupInput(pause);
+setupInput(pause, (x, y) => {
+  const me = game.players[online?.you ?? 0] ?? game.player, at = toField(x, y), dx = at.x - me.x, dy = at.y - me.y;
+  return Math.hypot(dx, dy) < 0.3 ? null : Math.atan2(dy, dx);
+});
 $('pause').addEventListener('click', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 void App.addListener('backButton', () => { if (running) pause(); else if (goBack) goBack(); else void App.exitApp(); });

@@ -95,11 +95,11 @@ export class Rooms {
     if (m.t === 'ping') { if (typeof m.at === 'number') this.send(c, { t: 'pong', at: m.at }); return; }
     const l = c.lobby;
     if (m.t === 'input' && l) {
-      const angle = typeof m.angle === 'number' && Number.isFinite(m.angle) ? m.angle : null;
+      const direction = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
       const throttle = typeof m.throttle === 'number' && m.throttle > 0 ? Math.min(1, m.throttle) : 0;
       // Giữ lại lệnh bắn và phát xung tới khi trận đấu kịp đọc.
       c.tapped ||= m.fire === true;
-      c.input = { angle, throttle, fire: m.fire === true, pulse: c.input.pulse || m.pulse === true };
+      c.input = { angle: direction(m.angle), aim: direction(m.aim), throttle, fire: m.fire === true, pulse: c.input.pulse || m.pulse === true };
     } else if (m.t === 'start' && l && l.clients[0] === c && l.game?.state !== 'playing') {
       if (startProblem(l.mode, l.clients)) return;
       l.game = new Game();

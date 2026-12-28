@@ -22,8 +22,11 @@ export interface Unit {
   team: number; // cùng số là cùng phe; sinh tồn thì mỗi người một số
   id: number; kills: number; respawn: number; gone: boolean; // gone: người chơi đã rời phòng
   kind: Kind; x: number; y: number; hp: number; maxHp: number;
-  angle: number; // hướng nòng: 0 là sang phải, π/2 là xuống dưới
-  speed: number; turn: number; // tốc độ chạy (ô/giây) và tốc độ xoay (radian/giây)
+  angle: number; // hướng nòng súng: 0 là sang phải, π/2 là xuống dưới
+  hull: number; // hướng thân xe, xoay riêng với nòng súng
+  pace: number; slip: number; spin: number; // đà của người chơi: dọc thân (âm là lùi), trượt ngang, xoay
+  skid: boolean; // bánh đang trượt, để lại vệt trên sân
+  speed: number; turn: number; // tốc độ chạy (ô/giây) và tốc độ xoay thân (radian/giây)
   reload: number; cooldown: number; stun: number; moving: boolean; invulnerable: number;
   // Chỉ dùng cho địch: các điểm còn phải đi, chỗ đứng bắn đèn, giờ tính lại đường, số phát đã bắn tại chỗ.
   path: number[]; spot: number; replan: number; volleys: number; stuck: number; yielding: number;
@@ -38,8 +41,8 @@ export interface Shot {
   left: number; // quãng đường còn bay được
   trail: { x: number; y: number }[];
 }
-/** angle: hướng muốn quay tới (null là đứng yên); throttle: ga từ 0 (chỉ xoay để ngắm) tới 1 (nhanh nhất). */
-export interface Input { angle: number | null; throttle: number; fire: boolean; pulse: boolean }
+/** angle: hướng chạy (null là đứng yên); aim: hướng súng khi ngắm riêng, bỏ trống thì súng theo hướng chạy; throttle: ga từ 0 (chỉ quay súng để ngắm) tới 1 (nhanh nhất). */
+export interface Input { angle: number | null; aim?: number | null; throttle: number; fire: boolean; pulse: boolean }
 
 const STATS = {
   scout: { hp: 1, speed: 2.4, turn: 5, reload: 2.2, score: 100 },
@@ -59,6 +62,12 @@ export const SHOT_RANGE = 9; // tổng quãng đường, tính cả sau khi dộ
 const SHOT_STEP = 0.1; // nhỏ hơn bán kính đạn để không lọt qua tường
 const TRAIL_LENGTH = 9;
 const BOOST = 1.7;
+// Quán tính của thân xe người chơi: ô/giây² khi lấy đà, khi thả cần, và radian/giây² khi xoay.
+const SPEED_UP = 13;
+const COAST = 8;
+const SPIN_UP = 60;
+const GRIP = 6; // ô/giây²: bánh bám đường hãm cú trượt ngang; nhỏ hơn thì văng xa hơn
+const SKID = 0.8; // trượt nhanh hơn chừng này (ô/giây) thì để lại vệt bánh
 const WADE = 0.62; // lội sông chỉ còn chừng này tốc độ
 const REVEAL = 0.6; // bắn xong thì còn lộ vị trí chừng này giây
 export const HIDE_RANGE = 1.8; // xe trong cỏ chỉ bị thấy khi ở gần hơn khoảng này
@@ -367,7 +376,7 @@ export class Game {
     const spots = (this.versus ? this.spawns : this.starts).map((s) => this.freeSeat(s, [])).filter((s) => gap(s, this.units) >= 1.2);
     if (!spots.length) return;
     const best = spots.reduce((a, b) => (gap(b, foes) > gap(a, foes) ? b : a));
-    p.x = best.x; p.y = best.y; p.hp = p.maxHp; p.invulnerable = 2; p.cooldown = 0;
+    p.x = best.x; p.y = best.y; p.hp = p.maxHp; p.invulnerable = 2; p.cooldown = p.pace = p.slip = p.spin = 0;
   }
 
   private hurtPlayer(p: Unit, power: number, by?: Unit) {
@@ -377,7 +386,7 @@ export class Game {
     this.emit('hurt', p.x, p.y);
     if (p.hp > 0) return;
     p.respawn = this.versus ? 3 : 8;
-    p.moving = false;
+    p.moving = p.skid = false;
     for (const k of EFFECTS) p.effects[k] = 0;
     this.emit('kill', p.x, p.y);
     if (this.versus) this.drop(p);
@@ -385,10 +394,11 @@ export class Game {
   }
 
   private makeUnit(kind: Kind, x: number, y: number, s: { hp: number; speed: number; turn: number; reload: number }): Unit {
+    const angle = kind === 'player' ? -Math.PI / 2 : Math.atan2(this.beacon.y - y, this.beacon.x - x);
     return {
       team: kind === 'player' ? 0 : -1, id: this.nextId++, kills: 0, respawn: 0, gone: false,
       kind, x, y, hp: s.hp, maxHp: s.hp, speed: s.speed, turn: s.turn, reload: s.reload,
-      angle: kind === 'player' ? -Math.PI / 2 : Math.atan2(this.beacon.y - y, this.beacon.x - x),
+      angle, hull: angle, pace: 0, slip: 0, spin: 0, skid: false,
       cooldown: 0, stun: 0, moving: false, invulnerable: 0, path: [], spot: -1, replan: 0, volleys: 0, stuck: 0, yielding: 0, warping: false, trigger: false, tap: 0, effects: { shield: 0, rapid: 0, triple: 0 }, hunting: this.random() < 0.5,
     };
   }
@@ -400,8 +410,8 @@ export class Game {
     }
     p.cooldown -= dt; p.invulnerable -= dt;
     for (const k of EFFECTS) p.effects[k] = Math.max(0, p.effects[k] - dt);
-    p.moving = input.angle !== null;
-    if (input.angle !== null) this.drive(p, input.angle, dt, input.throttle);
+    p.angle = input.aim ?? input.angle ?? p.angle;
+    this.roll(p, input.angle, dt, input.throttle);
     this.warpPlayer(p);
     p.tap = input.fire && !p.trigger ? TAP_MEMORY : p.tap - dt;
     p.trigger = input.fire;
@@ -429,14 +439,51 @@ export class Game {
     this.spawnTimer = Math.max(1.2, 3 - this.level * 0.15);
   }
 
-  /** Xoay dần thân xe về hướng `angle`; càng thẳng hướng thì chạy càng nhanh. */
-  private drive(u: Unit, angle: number, dt: number, throttle: number) {
+  /** Tháp pháo của địch quay có tốc độ; của người chơi thì chỉ ngay theo cần điều khiển. */
+  private turnGun(u: Unit, angle: number, dt: number) {
     const diff = angleDiff(u.angle, angle);
     u.angle += Math.sign(diff) * Math.min(Math.abs(diff), u.turn * dt);
-    if (throttle <= 0) return;
-    const boost = this.gadgets.boosts.some((b) => pointDistance(b, u.x, u.y) < 0.5) ? BOOST : this.gadgets.water.some((p) => inside(p, u.x, u.y)) ? WADE : 1;
-    const step = u.speed * boost * Math.min(1, throttle) * dt * Math.max(0, Math.cos(angleDiff(u.angle, angle))) ** 2;
-    this.moveUnit(u, Math.cos(u.angle) * step, Math.sin(u.angle) * step);
+  }
+
+  /** Dải tăng tốc thì nhanh hơn, lội sông thì chậm lại. */
+  private ground(u: Unit) {
+    return this.gadgets.boosts.some((b) => pointDistance(b, u.x, u.y) < 0.5) ? BOOST : this.gadgets.water.some((p) => inside(p, u.x, u.y)) ? WADE : 1;
+  }
+
+  /** Xe địch chạy về hướng `angle`: thân xoay dần theo, càng thẳng hướng thì chạy càng nhanh. */
+  private drive(u: Unit, angle: number, dt: number) {
+    const diff = angleDiff(u.hull, angle);
+    u.hull += Math.sign(diff) * Math.min(Math.abs(diff), u.turn * dt);
+    const step = u.speed * this.ground(u) * dt * Math.max(0, Math.cos(angleDiff(u.hull, angle))) ** 2;
+    this.moveUnit(u, Math.cos(u.hull) * step, Math.sin(u.hull) * step);
+    this.turnGun(u, angle, dt); // đang đi thì súng hướng về phía trước
+  }
+
+  /** Thân xe của người chơi có quán tính: lấy đà, trôi thêm khi thả cần, xoay cũng có đà. */
+  private roll(p: Unit, angle: number | null, dt: number, throttle: number) {
+    const push = angle === null ? 0 : Math.min(1, Math.max(0, throttle)), toward = (now: number, goal: number, most: number) => now + Math.max(-most, Math.min(most, goal - now));
+    let speed = 0, spin = 0;
+    if (angle !== null && push > 0) {
+      // Kéo cần ra phía sau thì chạy lùi, khỏi phải quay đầu cả vòng.
+      const back = Math.abs(angleDiff(p.hull, angle)) > Math.PI / 2 + 1e-6, diff = angleDiff(p.hull, back ? angle + Math.PI : angle);
+      spin = Math.max(-p.turn, Math.min(p.turn, diff * 14));
+      speed = (back ? -1 : 1) * p.speed * this.ground(p) * push * Math.max(0, Math.cos(diff)) ** 2;
+    }
+    p.spin = toward(p.spin, spin, SPIN_UP * dt);
+    // Thân đã xoay nhưng xe vẫn lao theo hướng cũ: phần lệch hướng thành trượt ngang.
+    const turned = p.spin * dt, along = p.pace * Math.cos(turned) + p.slip * Math.sin(turned), across = p.slip * Math.cos(turned) - p.pace * Math.sin(turned);
+    p.hull += turned;
+    // Đang bẻ lái thì không tự phanh: đà cũ được giữ lại để thành cú trượt.
+    const swinging = push > 0 && along * speed >= 0 && Math.abs(along) > Math.abs(speed) && Math.abs(p.spin) > 1;
+    p.pace = toward(along, speed, (swinging ? 1 : push > 0 ? SPEED_UP : COAST) * dt);
+    p.slip = toward(across, 0, GRIP * dt);
+    const braking = push > 0 && p.pace * speed < 0 && Math.abs(p.pace) > SKID; // đang lao tới mà kéo cần ngược lại
+    p.skid = Math.abs(p.slip) > SKID || braking;
+    p.moving = Math.abs(p.pace) > 0.1;
+    if (!p.moving && push === 0 && Math.abs(p.slip) < 0.1) { p.pace = p.slip = 0; return; }
+    const x = p.x, y = p.y, dx = Math.cos(p.hull), dy = Math.sin(p.hull);
+    this.moveUnit(p, (dx * p.pace - dy * p.slip) * dt, (dy * p.pace + dx * p.slip) * dt);
+    if (Math.hypot(p.x - x, p.y - y) < Math.hypot(p.pace, p.slip) * dt * 0.2) { p.pace *= 0.5; p.slip *= 0.5; } // đâm vào tường thì mất đà
   }
 
   /** Xe là hình tròn: chạm tường, đèn hay xe khác thì bị đẩy ra, nhờ vậy trượt được dọc tường nghiêng. */
@@ -503,7 +550,7 @@ export class Game {
   /** Quay về mục tiêu rồi bắn; trả về true khi vừa bắn. */
   private aim(e: Unit, target: { x: number; y: number }, dt: number) {
     const angle = Math.atan2(target.y - e.y, target.x - e.x);
-    this.drive(e, angle, dt, 0);
+    this.turnGun(e, angle, dt);
     if (e.cooldown > 0 || Math.abs(angleDiff(e.angle, angle)) >= 0.08) return false;
     this.shoot(e);
     return true;
@@ -632,14 +679,14 @@ export class Game {
       e.yielding -= dt;
       const other = this.closest(e);
       e.moving = true;
-      if (other) this.drive(e, Math.atan2(e.y - other.y, e.x - other.x), dt, 1);
+      if (other) this.drive(e, Math.atan2(e.y - other.y, e.x - other.x), dt);
       if (e.yielding <= 0) this.plan(e, false);
       return;
     }
 
     const nav = this.navigation, spot = e.spot >= 0 ? nav.position(e.spot) : null;
     const prey = hunt ? this.prey(e) : undefined;
-    if (prey && this.sees(e, prey, STAND_OFF)) { this.drive(e, Math.atan2(prey.y - e.y, prey.x - e.x), dt, 0); return; }
+    if (prey && this.sees(e, prey, STAND_OFF)) { this.turnGun(e, Math.atan2(prey.y - e.y, prey.x - e.x), dt); return; }
     if (spot && Math.hypot(spot.x - e.x, spot.y - e.y) < 0.35) { // tới chỗ bắn; vài phát lại đổi chỗ
       if (hunt) { // còn vướng gạch thì bắn mở đường; không thấy ai thì đi tuần chỗ khác
         if (prey) this.aim(e, prey, dt);
@@ -666,8 +713,8 @@ export class Game {
 
     const x = e.x, y = e.y, angle = this.steer(e, goal);
     e.moving = true;
-    this.drive(e, angle, dt, 1);
-    const slow = Math.abs(angleDiff(e.angle, angle)) < 0.6 && Math.hypot(e.x - x, e.y - y) < e.speed * dt * 0.25;
+    this.drive(e, angle, dt);
+    const slow = Math.abs(angleDiff(e.hull, angle)) < 0.6 && Math.hypot(e.x - x, e.y - y) < e.speed * dt * 0.25;
     e.stuck = slow ? e.stuck + dt : Math.max(0, e.stuck - dt * 2);
     if (e.stuck <= 0.4) return;
     // Bị chắn: xe vào sân sau thì lùi lại, xe kia đổi chỗ bắn và đi đường khác.

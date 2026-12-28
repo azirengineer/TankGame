@@ -30,6 +30,7 @@ export class Online {
   private trails = new Map<number, Shot['trail']>();
   private solid: Game['walls'] = [];
   private lastSent = '';
+  private aimed: number | null = null;
   private sentAt = 0;
   /** Thời gian đi và về tới máy chủ (ms), null khi chưa đo được. */
   ping: number | null = null;
@@ -61,10 +62,11 @@ export class Online {
 
   /** Gửi khi thao tác thay đổi, nhưng không quá 30 lần mỗi giây. */
   sendInput(input: Input, now: number, force = false) {
+    this.aimed = input.aim ?? input.angle ?? this.aimed;
     this.pulse ||= input.pulse;
     this.fire ||= input.fire;
-    const angle = input.angle === null ? null : Math.round(input.angle * 100) / 100;
-    const message: ClientMessage = { t: 'input', angle, throttle: Math.round(input.throttle * 20) / 20, fire: this.fire, pulse: this.pulse };
+    const round = (a: number | null | undefined) => (a == null ? null : Math.round(a * 100) / 100);
+    const message: ClientMessage = { t: 'input', angle: round(input.angle), aim: round(input.aim), throttle: Math.round(input.throttle * 20) / 20, fire: this.fire, pulse: this.pulse };
     const text = JSON.stringify(message);
     if (!force && (text === this.lastSent || now - this.sentAt < 33)) return;
     this.send(message);
@@ -87,7 +89,7 @@ export class Online {
       this.view.startRoom(room, m.members.length, m.mode, m.members.map((o) => o.team));
       this.view.names = m.members.map((o) => o.name);
       this.solid = this.view.walls.filter((w) => w.hp === Infinity);
-      this.snaps = []; this.offset = Infinity; this.trails.clear(); this.lastSent = '';
+      this.snaps = []; this.offset = Infinity; this.trails.clear(); this.lastSent = ''; this.aimed = null;
       this.remaining = this.view.remaining;
       this.handlers.start();
     } else {
@@ -111,14 +113,16 @@ export class Online {
       const jump = Math.hypot(n.x - s.x, n.y - s.y) > 1; // hồi sinh: nhảy thẳng, không trượt qua sân
       return {
         ...(old.find((u) => u.id === s.id) ?? v.player), id: s.id, kind: s.kind,
-        x: jump ? s.x : mix(s.x, n.x), y: jump ? s.y : mix(s.y, n.y), angle: s.a + angleDiff(s.a, n.a) * k,
-        hp: s.hp, maxHp: s.max, moving: s.mv, stun: s.st, invulnerable: s.inv, kills: s.k, respawn: s.r, gone: s.r < 0,
+        x: jump ? s.x : mix(s.x, n.x), y: jump ? s.y : mix(s.y, n.y), angle: s.a + angleDiff(s.a, n.a) * k, hull: s.h + angleDiff(s.h, n.h) * k,
+        hp: s.hp, maxHp: s.max, moving: s.mv, skid: s.sk, stun: s.st, invulnerable: s.inv, kills: s.k, respawn: s.r, gone: s.r < 0,
         effects: { shield: s.b?.[0] ?? 0, rapid: s.b?.[1] ?? 0, triple: s.b?.[2] ?? 0 },
       };
     });
     const players = tanks(a.players, b?.players, v.players);
     v.enemies = tanks(a.enemies, b?.enemies, v.enemies);
     v.players = players;
+    // Súng của mình chỉ ngay theo tay, không đợi máy chủ trả lời.
+    if (this.aimed !== null && players[this.you]) players[this.you].angle = this.aimed;
     v.shots = a.shots.map((s): Shot => {
       const n = b?.shots.find((o) => o.id === s.id) ?? s;
       const jump = Math.hypot(n.x - s.x, n.y - s.y) > 1.5; // vừa chui qua cổng

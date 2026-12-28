@@ -1,6 +1,6 @@
 type Spot = [number, number] | null; // tâm nút theo tỉ lệ màn hình; null là vị trí mặc định
 export const settings = {
-  volume: 8, size: 3, lefty: false, shake: true, trail: true, fullscreen: true, follow: true, stats: true, peer: false, fire: null as Spot, pulse: null as Spot,
+  volume: 8, size: 3, lefty: false, shake: true, trail: true, fullscreen: true, follow: true, stats: true, peer: false, aim: true, fire: null as Spot, pulse: null as Spot,
 };
 export const BUTTONS = ['fire', 'pulse'] as const;
 
@@ -23,6 +23,7 @@ export function applySettings() {
   document.body.classList.toggle('lefty', settings.lefty);
   document.body.classList.toggle('follow', settings.follow);
   document.body.classList.toggle('stats', settings.stats);
+  document.body.classList.toggle('aim', settings.aim);
   document.body.style.setProperty('--size', String(0.7 + settings.size * 0.1));
   applyLayout();
 }

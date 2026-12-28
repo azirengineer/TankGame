@@ -8,6 +8,7 @@ import { EFFECTS, EFFECT_TIME, ITEMS, ITEM_COLOR } from './items.ts';
 import { SHAPES, themeOf } from './themes.ts';
 import type { Shape } from './themes.ts';
 import { settings } from './settings.ts';
+import { isDragging } from './input.ts';
 import { TEAMS } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { VISION, sightArea } from './vision.ts';
@@ -30,14 +31,22 @@ interface Spark { x: number; y: number; vx: number; vy: number; life: number; co
 interface Ring { x: number; y: number; age: number; size: number; shrink?: boolean }
 interface Label { x: number; y: number; age: number; text: string }
 let sparks: Spark[] = [], rings: Ring[] = [], labels: Label[] = [];
+interface Mark { x1: number; y1: number; x2: number; y2: number; age: number }
+let marks: Mark[] = []; // vệt bánh khi xe trượt
+const wheels = new Map<number, [number, number, number, number]>(); // vị trí hai dải xích ở khung hình trước
+const MARK_TIME = 2.6, MAX_MARKS = 500;
 let intro = { text: '', left: 0 };
 const INTRO_TIME = 2.6;
 let shake = 0;
+let ground = '#fff'; // màu nền của bản đồ đang vẽ
+let view = { scale: 1, left: 0, top: 0 }; // khung hình vừa vẽ, tính bằng px của trang
+/** Đổi một điểm trên màn hình thành vị trí trên sân. */
+export const toField = (x: number, y: number) => ({ x: (x - view.left) / view.scale - 0.5, y: (y - view.top) / view.scale - 0.5 });
 let camera: { x: number; y: number } | null = null;
 
 /** Hiện tên bản đồ một lúc khi vào trận. */
 export function showIntro(text: string) { intro = { text, left: INTRO_TIME }; }
-export function clearEffects() { sparks = []; rings = []; labels = []; shake = 0; camera = null; }
+export function clearEffects() { marks = []; wheels.clear(); sparks = []; rings = []; labels = []; shake = 0; camera = null; }
 
 export function addEffect(e: GameEvent) {
   const [count, color] = ({
@@ -221,6 +230,7 @@ export function draw(game: Game, time: number, dt: number, you = -1, foggy = fal
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   g.setTransform(1, 0, 0, 1, 0, 0);
   const { cols: COLS, rows: ROWS } = game, theme = themeOf(game.map);
+  ground = theme.background;
   g.fillStyle = theme.outside ?? theme.background; g.fillRect(0, 0, w, h);
   const portrait = h > w;
   // Màn hình đủ rộng thì chữ nằm hai bên (khớp với @media trong style.css), sân dùng trọn chiều cao.
@@ -237,6 +247,7 @@ export function draw(game: Game, time: number, dt: number, you = -1, foggy = fal
     left = follow(w, COLS * scale, (camera.x + 0.5) * scale, 2.2 * scale); // chừa chỗ để ngón tay không che xe ở góc sân
     y0 = ROWS * scale + 140 * dpr <= h ? 140 * dpr : follow(h, ROWS * scale, (camera.y + 0.5) * scale, 0.5 * scale);
   }
+  view = { scale: scale / dpr, left: left / dpr, top: y0 / dpr };
   shake = Math.max(0, shake - dt);
   const s = shake * 0.4;
   g.setTransform(scale, 0, 0, scale, left + scale * (0.5 + (Math.random() - 0.5) * s), y0 + scale * (0.5 + (Math.random() - 0.5) * s));
@@ -244,6 +255,7 @@ export function draw(game: Game, time: number, dt: number, you = -1, foggy = fal
 
   drawFloor(game, time);
   drawDecor(game.map, time);
+  drawMarks(game, dt);
   drawGadgets(game, time);
   drawWalls(game);
   g.strokeStyle = COLORS.scout;
@@ -252,6 +264,7 @@ export function draw(game: Game, time: number, dt: number, you = -1, foggy = fal
   drawItems(game, time);
   const me = game.players[Math.max(0, you)];
   const covered = (u: Unit) => !game.versus && u !== me && u.team !== me?.team && isCovered(game, u, me);
+  if (me && me.hp > 0 && isDragging()) drawAim(game, me, memberColor(game.mode, game.players.indexOf(me), me.team));
   for (const e of game.enemies) { g.globalAlpha = covered(e) ? 0.12 : 1; drawEnemy(e, time); }
   game.players.forEach((p, i) => { g.globalAlpha = covered(p) ? 0.06 : 1; drawPlayer(p, time, memberColor(game.mode, i, p.team), i === you); });
   g.globalAlpha = 1;
@@ -374,14 +387,58 @@ function tracks(u: Unit, time: number, outer: number, width: number, half: numbe
   }
 }
 
+/** Vẽ xong thân thì xoay sang hướng súng để vẽ tháp pháo. */
+function turret(u: Unit) { g.rotate(u.angle - u.hull); g.fillStyle = ground; }
+/** Nòng súng: khung hẹp tô màu nền để che nét của thân xe nằm dưới. */
+function barrel(x: number, from: number, to: number, half: number) {
+  g.beginPath(); g.rect(x - half, -to, half * 2, to - from); g.fill(); g.stroke();
+}
+function dome(r: number) { g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill(); g.stroke(); }
+
+/** Đường ngắm từ đầu nòng tới bức tường đầu tiên hoặc hết tầm đạn. */
+function drawAim(game: Game, p: Unit, color: string) {
+  const dx = Math.cos(p.angle), dy = Math.sin(p.angle);
+  let far = game.shotRange;
+  for (const w of game.walls) {
+    const ex = w.x2 - w.x1, ey = w.y2 - w.y1, det = dx * ey - dy * ex;
+    if (Math.abs(det) < 1e-9) continue;
+    const ax = w.x1 - p.x, ay = w.y1 - p.y, along = (ax * ey - ay * ex) / det, part = (ax * dy - ay * dx) / det;
+    if (along > 0 && along < far && part >= 0 && part <= 1) far = along;
+  }
+  if (far < 0.8) return;
+  g.save(); g.strokeStyle = color; g.globalAlpha = 0.45; g.lineWidth = 0.035; g.setLineDash([0.12, 0.14]);
+  line([p.x + dx * 0.8, p.y + dy * 0.8, p.x + dx * far, p.y + dy * far]);
+  g.restore();
+}
+
+/** Xe đang trượt thì để lại hai vệt xích, mờ dần rồi mất. */
+function drawMarks(game: Game, dt: number) {
+  for (const p of game.players) {
+    if (!p.skid || p.hp <= 0) { wheels.delete(p.id); continue; }
+    const nx = -Math.sin(p.hull) * 0.33, ny = Math.cos(p.hull) * 0.33, old = wheels.get(p.id);
+    const now: [number, number, number, number] = [p.x + nx, p.y + ny, p.x - nx, p.y - ny];
+    const moved = old ? Math.hypot(now[0] - old[0], now[1] - old[1]) + Math.hypot(now[2] - old[2], now[3] - old[3]) : 0;
+    if (old && moved < 0.08) continue; // gộp các bước quá ngắn
+    wheels.set(p.id, now);
+    if (!old || moved > 2) continue; // vừa bắt đầu trượt, hoặc vừa qua cổng
+    marks.push({ x1: old[0], y1: old[1], x2: now[0], y2: now[1], age: 0 }, { x1: old[2], y1: old[3], x2: now[2], y2: now[3], age: 0 });
+    if (Math.random() < 0.5) sparks.push({ x: p.x + (Math.random() - 0.5) * 0.6, y: p.y + (Math.random() - 0.5) * 0.6, vx: (Math.random() - 0.5) * 1.5, vy: (Math.random() - 0.5) * 1.5, life: 0.35, color: '#8088a0' });
+  }
+  marks = marks.filter((m) => (m.age += dt) < MARK_TIME).slice(-MAX_MARKS);
+  g.strokeStyle = COLORS.wall; g.lineWidth = 0.12; g.lineCap = 'butt';
+  for (const m of marks) { g.globalAlpha = 0.34 * (1 - m.age / MARK_TIME); line([m.x1, m.y1, m.x2, m.y2]); }
+  g.globalAlpha = 1; g.lineWidth = LINE; g.lineCap = 'round';
+}
+
 function drawPlayer(p: Unit, time: number, color: string, self: boolean) {
   if (p.hp <= 0 || (p.invulnerable > 0 && Math.sin(time * 30) > 0.3)) return;
   g.strokeStyle = color;
-  g.save(); g.translate(p.x, p.y); g.rotate(p.angle + Math.PI / 2);
+  g.save(); g.translate(p.x, p.y); g.rotate(p.hull + Math.PI / 2);
   tracks(p, time, 0.4, 0.13, 0.36);
   line([-0.27, -0.2, -0.15, -0.3, 0.15, -0.3, 0.27, -0.2, 0.27, 0.32, -0.27, 0.32], true);
-  arc(0, 0.04, 0.15);
-  line([0, -0.11, 0, -0.5]);
+  turret(p);
+  barrel(0, 0.1, 0.66, 0.05);
+  dome(0.17);
   g.restore();
   if (p.hp < p.maxHp) healthLine(p, 0.6);
   if (self) line([p.x - 0.12, p.y - 0.82, p.x, p.y - 0.68, p.x + 0.12, p.y - 0.82]); // mũi tên chỉ xe của mình
@@ -394,27 +451,32 @@ function healthLine(u: Unit, dy: number) {
 
 function drawEnemy(e: Unit, time: number) {
   g.strokeStyle = COLORS[e.kind as Exclude<Unit['kind'], 'player'>];
-  g.save(); g.translate(e.x, e.y); g.rotate(e.angle + Math.PI / 2);
+  g.save(); g.translate(e.x, e.y); g.rotate(e.hull + Math.PI / 2);
   if (e.stun > 0) g.setLineDash([0.08, 0.12]);
   if (e.kind === 'scout') { // trinh sát: nhỏ, mũi nhọn
     tracks(e, time, 0.32, 0.1, 0.27);
     line([0, -0.32, 0.22, -0.08, 0.22, 0.28, -0.22, 0.28, -0.22, -0.08], true);
-    line([0, 0.08, 0, -0.44]);
+    turret(e);
+    barrel(0, 0.05, 0.54, 0.035);
+    dome(0.11);
   } else if (e.kind === 'gunner') { // pháo thủ: tháp hình thoi, hai nòng
     tracks(e, time, 0.38, 0.11, 0.34);
     line([-0.27, -0.24, 0.27, -0.24, 0.27, 0.32, -0.27, 0.32], true);
-    line([0, -0.12, 0.17, 0.06, 0, 0.24, -0.17, 0.06], true);
-    for (const x of [-0.08, 0.08]) line([x, -0.04, x, -0.5]);
+    turret(e);
+    for (const x of [-0.075, 0.075]) barrel(x, 0.05, 0.6, 0.03);
+    line([0, -0.18, 0.17, 0, 0, 0.18, -0.17, 0], true); g.fill(); g.stroke();
   } else if (e.kind === 'boss') { // boss: thân tám cạnh, ba nòng, tháp hai vòng
     tracks(e, time, 0.62, 0.17, 0.54);
     line([-0.24, -0.5, 0.24, -0.5, 0.42, -0.3, 0.42, 0.34, 0.24, 0.52, -0.24, 0.52, -0.42, 0.34, -0.42, -0.3], true);
-    arc(0, 0.04, 0.3); arc(0, 0.04, 0.15);
-    for (const x of [-0.17, 0, 0.17]) line([x, x ? -0.21 : -0.26, x * 1.5, x ? -0.68 : -0.8]);
+    turret(e);
+    for (const side of [-1, 1, 0]) { g.save(); g.rotate(side * 0.18); barrel(side * 0.12, 0.2, side ? 0.82 : 0.95, 0.045); g.restore(); }
+    dome(0.3); dome(0.15);
   } else { // hạng nặng: thân to, tháp vuông, nòng dày
     tracks(e, time, 0.45, 0.15, 0.42);
     line([-0.3, -0.32, 0.3, -0.32, 0.3, 0.4, -0.3, 0.4], true);
-    line([-0.18, -0.12, 0.18, -0.12, 0.18, 0.24, -0.18, 0.24], true);
-    line([-0.07, -0.12, -0.07, -0.5, 0.07, -0.5, 0.07, -0.12]);
+    turret(e);
+    barrel(0, 0.1, 0.64, 0.075);
+    line([-0.18, -0.18, 0.18, -0.18, 0.18, 0.18, -0.18, 0.18], true); g.fill(); g.stroke();
   }
   g.restore();
   if (e.hp > 0 && e.hp < e.maxHp) healthLine(e, e.kind === 'boss' ? -0.95 : -0.6);

@@ -211,7 +211,7 @@ export function settingsPanel(editButtons: () => void): HTMLElement {
   };
   const number = (label: string, key: 'volume' | 'size', min: number, max: number, text: () => string) =>
     add(label, text, (d) => settings[key] + d >= min && settings[key] + d <= max, (d) => { settings[key] += d; });
-  const toggle = (label: string, key: 'lefty' | 'shake' | 'trail' | 'fullscreen' | 'follow' | 'stats' | 'peer', off = 'Tắt', on = 'Bật') =>
+  const toggle = (label: string, key: 'lefty' | 'shake' | 'trail' | 'fullscreen' | 'follow' | 'stats' | 'peer' | 'aim', off = 'Tắt', on = 'Bật') =>
     add(label, () => (settings[key] ? on : off), (d) => settings[key] !== d > 0, (d) => {
       settings[key] = d > 0;
       // Đổi tay thì lật luôn các nút đã tự đặt.
@@ -220,6 +220,7 @@ export function settingsPanel(editButtons: () => void): HTMLElement {
   number('Âm lượng', 'volume', 0, 10, () => (settings.volume ? `${settings.volume * 10}%` : 'Tắt'));
   number('Cỡ nút bắn', 'size', 1, 6, () => `${70 + settings.size * 10}%`);
   toggle('Cần điều khiển', 'lefty', 'Bên trái', 'Bên phải');
+  toggle('Kéo nút bắn để ngắm', 'aim');
   toggle('Góc nhìn', 'follow', 'Toàn sân', 'Theo xe');
   if (canFullscreen) toggle('Toàn màn hình khi chơi', 'fullscreen');
   toggle('Rung màn hình', 'shake');
@@ -242,13 +243,16 @@ export function guidePanel(): HTMLElement {
       <li>Khối tô sẫm là nhà: xe và đạn không qua được.</li>
       <li>Bản đồ nhỏ: mũi tên là bạn, chấm là xe khác, vòng tròn là ngọn đèn.</li></ul></section>
     <section><h2>Điều khiển cảm ứng</h2><ul>
-      <li>Đẩy nhẹ cần: xoay tại chỗ để ngắm.</li>
+      <li>Nòng súng chỉ ngay theo cần, thân xe xoay theo sau và có quán tính: thả cần thì xe trôi thêm một chút, bẻ hướng gấp khi chạy nhanh thì xe trượt ngang và để lại vệt bánh.</li>
+      <li>Đẩy nhẹ cần: chỉ quay súng để ngắm, xe đứng yên.</li>
+      <li>Kéo cần ra phía sau: xe chạy lùi, súng quay lại phía sau.</li>
       <li>Đẩy cần càng xa, xe chạy càng nhanh.</li>
-      <li>Giữ nút Bắn để bắn liên tục.</li>
+      <li>Giữ nút Bắn để bắn liên tục. Giữ rồi kéo: súng xoay theo hướng kéo, xe vẫn chạy theo cần. Thả ra thì súng giữ hướng đó một giây.</li>
       <li>Nút bốn góc ở trên bên phải: bật hoặc thoát toàn màn hình.</li>
       <li>Đổi chỗ các nút: tab Cài đặt, mục Vị trí nút bắn.</li></ul></section>
-    <section><h2>Bàn phím</h2><ul>
-      <li>WASD hoặc mũi tên: chạy. Giữ Shift: chỉ xoay.</li>
+    <section><h2>Bàn phím và chuột</h2><ul>
+      <li>WASD hoặc mũi tên: chạy. Giữ Shift: chỉ quay súng.</li>
+      <li>Đưa chuột trên sân: súng chỉ theo chuột. Bấm giữ chuột trái: bắn. Chỉ dùng bàn phím thì tắt mục Kéo nút bắn để ngắm.</li>
       <li>Space: bắn. E: phát xung. Esc: tạm dừng.</li></ul></section>
     <section><h2>Đạn và tường</h2><ul>
       <li>Tường nét liền: đạn dội lại, góc ra bằng góc vào.</li>

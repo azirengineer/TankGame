@@ -36,16 +36,54 @@ test('tường nằm trong sân; cổng địch và người chơi tới đượ
   }
 });
 
-test('xe xoay dần tới góc bất kỳ rồi bắn đúng hướng đó', () => {
+test('thân xe có quán tính: lấy đà, trôi rồi dừng, kéo ngược thì chạy lùi, đâm tường thì mất đà', () => {
+  const game = arena(), p = game.player, run = (n: number, input: Input) => { for (let i = 0; i < n; i++) game.update(1 / 60, input); };
+  game.walls = []; game.gadgets = { mirrors: [], portals: [], boosts: [], barrels: [], water: [], bushes: [] };
+  p.x = 3; p.y = 9; p.angle = p.hull = 0;
+  run(3, { ...idle, angle: 0, throttle: 1 }); assert.ok(p.pace > 0.3 && p.pace < p.speed * 0.5);
+  run(40, { ...idle, angle: 0, throttle: 1 }); assert.ok(Math.abs(p.pace - p.speed) < 0.01);
+  const x = p.x; run(1, idle); assert.ok(p.x > x); run(60, idle);
+  assert.ok(p.x - x > 0.3 && p.x - x < 1, `trôi ${p.x - x}`); assert.equal(p.pace, 0);
+  const rest = p.x; run(30, { ...idle, angle: Math.PI, throttle: 1 });
+  assert.ok(p.x < rest - 0.5); assert.ok(Math.abs(p.hull) < 0.01); assert.equal(p.angle, Math.PI); // lùi, súng quay ra sau
+  run(120, idle); run(20, { ...idle, angle: Math.PI / 4, throttle: 1 });
+  assert.equal(p.angle, Math.PI / 4); run(40, { ...idle, angle: Math.PI / 4, throttle: 1 }); assert.ok(Math.abs(p.hull - Math.PI / 4) < 0.05);
+  run(120, { ...idle, angle: Math.PI / 2, throttle: 1 }); assert.ok(Math.abs(p.pace) < 1.5, `còn đà ${p.pace}`);
+});
+
+test('đang chạy nhanh mà bẻ hướng gấp thì xe trượt theo đà cũ và để lại vệt, chạy chậm thì không', () => {
+  const swing = (throttle: number) => {
+    const game = arena(), p = game.player; game.walls = []; game.gadgets = { mirrors: [], portals: [], boosts: [], barrels: [], water: [], bushes: [] };
+    p.x = 2; p.y = 9; p.angle = p.hull = 0;
+    for (let i = 0; i < 50; i++) game.update(1 / 60, { ...idle, angle: 0, throttle });
+    assert.equal(p.skid, false); // chạy thẳng không có vệt
+    const x = p.x; let skids = 0;
+    for (let i = 0; i < 60; i++) { game.update(1 / 60, { ...idle, angle: -Math.PI / 2 + 0.01, throttle }); skids += +p.skid; }
+    assert.equal(p.skid, false); assert.ok(Math.abs(p.slip) < 0.05 && Math.abs(p.hull + Math.PI / 2) < 0.05); // bánh bám lại, đi đúng hướng mới
+    return { slide: p.x - x, skids };
+  };
+  const fast = swing(1), slow = swing(0.25);
+  assert.ok(fast.slide > 0.4 && fast.slide < 1.5, `văng ${fast.slide}`); assert.ok(fast.skids >= 8, `${fast.skids} khung`);
+  assert.equal(slow.skids, 0); assert.ok(slow.slide < 0.25);
+});
+
+test('nòng súng chỉ ngay tới góc bất kỳ rồi bắn đúng hướng đó, thân xe đứng yên khi chỉ ngắm', () => {
   const game = arena(), p = game.player;
   p.x = 1; p.y = 8;
   game.update(1 / 60, { ...idle, angle: 0.3, throttle: 0 });
-  assert.ok(p.angle > -Math.PI / 2 && p.angle < 0.3);
-  for (let i = 0; i < 60; i++) game.update(1 / 60, { ...idle, angle: 0.3, throttle: 0 });
-  assert.ok(Math.abs(p.angle - 0.3) < 1e-9);
+  assert.equal(p.angle, 0.3); assert.equal(p.hull, -Math.PI / 2);
   assert.deepEqual([p.x, p.y], [1, 8]);
   game.update(1 / 60, { ...idle, fire: true });
   assert.ok(Math.abs(Math.atan2(game.shots[0].vy, game.shots[0].vx) - 0.3) < 1e-9);
+});
+
+test('ngắm riêng: xe chạy một hướng, súng chỉ và bắn hướng khác, thôi ngắm thì súng lại theo hướng chạy', () => {
+  const game = arena(), p = game.player; game.walls = []; p.x = 6; p.y = 9; p.angle = p.hull = 0;
+  for (let i = 0; i < 30; i++) game.update(1 / 60, { ...idle, angle: Math.PI, aim: 0.5, fire: i === 29 });
+  assert.ok(p.x < 5.2, `x ${p.x}`); assert.equal(p.angle, 0.5);
+  const shot = game.shots.at(-1)!; assert.ok(Math.abs(Math.atan2(shot.vy, shot.vx) - 0.5) < 1e-9);
+  game.update(1 / 60, { ...idle, aim: null }); assert.equal(p.angle, 0.5); // đứng yên thì giữ hướng
+  game.update(1 / 60, { ...idle, angle: Math.PI, aim: null }); assert.equal(p.angle, Math.PI);
 });
 
 test('tường cứng không vỡ, tường gạch hai lớp vỡ dần rồi đạn mới lọt qua', () => {
@@ -138,7 +176,7 @@ test('hạ hết địch thì thắng, nâng cấp có tác dụng', () => {
   for (let i = 0; i < 70; i++) game.update(1 / 60, idle);
   assert.equal(game.enemies.length, 1);
   const e = game.enemies[0], p = game.player;
-  p.x = 8; p.y = 9; p.angle = 0; e.x = 9.5; e.y = 9; e.stun = 9;
+  p.x = 8; p.y = 9; p.angle = p.hull = 0; e.x = 9.5; e.y = 9; e.stun = 9;
   for (let i = 0; i < 60 && game.state === 'playing'; i++) game.update(1 / 60, { ...idle, fire: true });
   assert.equal(game.state, 'won');
   game.addUpgrade('armor'); game.startLevel(2);
@@ -183,13 +221,14 @@ test('chạm bắn lúc chưa nạp xong vẫn ra đạn, một chạm chỉ m�
 test('ga nhỏ chạy chậm, và tốc độ không phụ thuộc tần số màn hình', () => {
   const travel = (throttle: number, hz: number) => {
     const game = arena(); game.walls = [];
-    const p = game.player; p.x = 1; p.y = 9; p.angle = 0;
+    const p = game.player; p.x = 1; p.y = 9; p.angle = p.hull = 0;
     for (let i = 0; i < hz; i++) game.update(1 / hz, { ...idle, angle: 0, throttle });
     return p.x - 1;
   };
-  assert.ok(Math.abs(travel(1, 60) - 3.4) < 0.01);
-  assert.ok(Math.abs(travel(0.5, 60) - 1.7) < 0.01);
-  assert.ok(Math.abs(travel(0.5, 120) - travel(0.5, 60)) < 0.01);
+  // Lấy đà mất chưa tới nửa ô.
+  assert.ok(travel(1, 60) > 2.9 && travel(1, 60) < 3.4);
+  assert.ok(travel(0.5, 60) > 1.5 && travel(0.5, 60) < 1.7);
+  for (const throttle of [0.5, 1]) assert.ok(Math.abs(travel(throttle, 120) - travel(throttle, 60)) < 0.03);
   assert.equal(travel(0, 60), 0);
 });
 
@@ -232,7 +271,7 @@ test('gương xoay làm đạn đổi hướng nhưng không cản xe', () => {
   const s = addShot(game, 3.5, 9, 10, 0);
   for (let i = 0; i < 12; i++) game.update(1 / 60, idle);
   assert.ok(Math.abs(s.vx) < 1e-6 && Math.abs(s.vy - 10) < 1e-6);
-  const p = game.player; p.x = 3.5; p.y = 9; p.angle = 0;
+  const p = game.player; p.x = 3.5; p.y = 9; p.angle = p.hull = 0;
   for (let i = 0; i < 60; i++) game.update(1 / 60, { ...idle, angle: 0, throttle: 1 });
   assert.ok(p.x > 6);
 });
@@ -243,8 +282,8 @@ test('cổng đưa đạn và xe người chơi sang bên kia, không nhảy qua
   const s = addShot(game, 2, 9, 10, 0);
   for (let i = 0; i < 8; i++) game.update(1 / 60, idle);
   assert.ok(s.x > 13 && Math.abs(s.y - 2) < 1e-6 && s.vx === 10);
-  const p = game.player; p.x = 2; p.y = 9; p.angle = 0;
-  for (let i = 0; i < 16; i++) game.update(1 / 60, { ...idle, angle: 0, throttle: 1 });
+  const p = game.player; p.x = 2; p.y = 9; p.angle = p.hull = 0;
+  for (let i = 0; i < 26; i++) game.update(1 / 60, { ...idle, angle: 0, throttle: 1 });
   assert.ok(p.x >= 13 && Math.abs(p.y - 2) < 1e-6);
   for (let i = 0; i < 60; i++) game.update(1 / 60, idle);
   assert.ok(p.x >= 13);
@@ -267,7 +306,7 @@ test('dải tăng tốc làm xe chạy nhanh hơn', () => {
   const travel = (boost: boolean) => {
     const game = arena(); game.walls = [];
     if (boost) game.gadgets.boosts = [{ x1: 0, y1: 9, x2: 12, y2: 9 }];
-    game.player.x = 1; game.player.y = 9; game.player.angle = 0;
+    game.player.x = 1; game.player.y = 9; game.player.angle = game.player.hull = 0;
     for (let i = 0; i < 60; i++) game.update(1 / 60, { ...idle, angle: 0, throttle: 1 });
     return game.player.x - 1;
   };
@@ -285,7 +324,7 @@ test('xe địch bị hạ rơi vật phẩm, xe chạy tới thì nhặt và c�
   assert.equal(game.items.length, 1); assert.ok(Math.hypot(game.items[0].x - 3, game.items[0].y - 9) < 0.01);
   const p = game.player;
   for (const kind of ['repair', 'lamp', 'shield', 'rapid', 'triple'] as const) {
-    p.hp = 1; game.beacon.hp = 5; p.x = 5; p.y = 9; p.angle = Math.PI;
+    p.hp = 1; game.beacon.hp = 5; p.x = 5; p.y = 9; p.angle = p.hull = Math.PI;
     game.items = [{ id: 1, kind, x: 3, y: 9, left: 12 }]; game.events = [];
     for (let i = 0; i < 40; i++) game.update(1 / 60, { ...idle, angle: Math.PI, throttle: 1 });
     assert.equal(game.items.length, 0, kind);
@@ -355,7 +394,7 @@ test('lội sông thì xe chạy chậm lại', () => {
   const travel = (river: boolean) => {
     const game = arena(); game.walls = [];
     if (river) game.gadgets.water = [[0, 7, 14, 7, 14, 10.4, 0, 10.4]];
-    game.player.x = 1; game.player.y = 9; game.player.angle = 0;
+    game.player.x = 1; game.player.y = 9; game.player.angle = game.player.hull = 0;
     for (let i = 0; i < 60; i++) game.update(1 / 60, { ...idle, angle: 0, throttle: 1 });
     return game.player.x - 1;
   };

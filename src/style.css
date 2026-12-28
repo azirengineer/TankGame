@@ -17,6 +17,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 .action { position: absolute; border-radius: 50%; touch-action: none; }
 #fire { right: max(16px, env(safe-area-inset-right)); bottom: 26px; width: 92px; height: 92px; background: #a86000cc; color: #a86000; font-size: 18px; }
 #fire:active { background: #fbfaf5; }
+.aim:not(.in-menu, .editing) :is(#view, #stick-zone) { cursor: crosshair; }
 #pulse { right: calc(max(16px, env(safe-area-inset-right)) + 12px); bottom: 134px; width: 68px; height: 68px; background: #fbfaf5cc; }
 #pulse.ready { background: #0b7d72; color: #0b7d72; }
 #menu { display: none; position: absolute; inset: 0; background: #fbfaf5d9; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; overflow: auto; }

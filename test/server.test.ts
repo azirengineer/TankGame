@@ -53,9 +53,11 @@ test('online: tạo phòng, vào phòng, chỉ chủ phòng bắt đầu, xe c�
     a.send({ t: 'start' });
     assert.equal((await b.next(is('start'))).you, 1);
     const first = await b.next(is('snap'));
-    b.send({ t: 'input', angle: Math.PI, throttle: 1, fire: true, pulse: false });
+    b.send({ t: 'input', angle: Math.PI, aim: 'x', throttle: 1, fire: true, pulse: false }); // aim hỏng thì bỏ qua
+    b.send({ t: 'input', angle: Math.PI, aim: 1.5, throttle: 1, fire: true, pulse: false });
     const later = await b.next((m) => m.t === 'snap' && m.time > first.time + 600);
     assert.ok(later.players[1].x < first.players[1].x - 0.5);
+    assert.ok(Math.abs(later.players[1].a - 1.5) < 0.02); // súng ngắm riêng, không theo hướng chạy
     assert.deepEqual([later.players[0].x, later.players[0].y], [first.players[0].x, first.players[0].y]);
     const late = await player(server.port);
     late.send({ t: 'join', code });
@@ -232,7 +234,7 @@ test('mọi kiểu chơi, mọi bản đồ: 6 xe xuất phát không sát nhau 
     for (const p of units) for (const o of units) assert.ok(p === o || Math.hypot(p.x - o.x, p.y - o.y) > 1.2, `${mode} bản đồ ${map}`);
     for (const p of game.players) {
       const x = p.x, y = p.y; let far = 0;
-      for (let k = 0; k < 8; k++) { p.x = x; p.y = y; for (let i = 0; i < 45; i++) game['drive'](p, (k * Math.PI) / 4, 1 / 60, 1); far = Math.max(far, Math.hypot(p.x - x, p.y - y)); }
+      for (let k = 0; k < 8; k++) { p.x = x; p.y = y; for (let i = 0; i < 45; i++) game['roll'](p, (k * Math.PI) / 4, 1 / 60, 1); far = Math.max(far, Math.hypot(p.x - x, p.y - y)); }
       assert.ok(far > 0.4, `kẹt ở ${mode} bản đồ ${map}`); p.x = x; p.y = y;
     }
   }
