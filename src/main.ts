@@ -13,7 +13,7 @@ import { applySettings, settings } from './settings.ts';
 import { decodeRoom, defaultRoom, encodeRoom } from './room.ts';
 import type { Room } from './room.ts';
 import { guidePanel, lobbyPanel, mapPanel, modePanel, resultPanel, roomPanel, settingsPanel } from './panels.ts';
-import { Online, SERVER_URL } from './online.ts';
+import { Online, PEER_PATIENCE, SERVER_PATIENCE, SERVER_URL } from './online.ts';
 import { hostLink, isPeerCode, joinLink, serverLink } from './links.ts';
 import type { OpenLink } from './links.ts';
 import type { Lobby } from './online.ts';
@@ -178,7 +178,7 @@ function connect(first: ClientMessage) {
   hosting = peer && first.t === 'create';
   activeRoom = null;
   showMenu('Đang kết nối…', '', [{ title: 'Huỷ', action: () => home('room') }], () => home('room'));
-  online = new Online(link, first, {
+  const waiting = online = new Online(link, first, peer ? PEER_PATIENCE : SERVER_PATIENCE, {
     lobby(l) {
       const first = !lobby;
       lobby = l;
@@ -187,6 +187,7 @@ function connect(first: ClientMessage) {
     start() { game = online!.view; begin(); },
     closed: failed,
   });
+  if (!peer) setTimeout(() => { if (online === waiting && !lobby) $('menu-text').textContent = 'Máy chủ đang khởi động, có thể mất khoảng một phút. Bạn chờ chút nhé.'; }, 4000);
 }
 
 function startChoice(title: string): Choice {

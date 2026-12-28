@@ -10,7 +10,8 @@ import type { Link, OpenLink } from './links.ts';
 const DELAY = 80; // vẽ trễ một chút để luôn có hai ảnh chụp mà nội suy
 const TRAIL_LENGTH = 9;
 
-const PATIENCE = 20_000; // hai máy tìm đường nối thẳng có thể mất hơn chục giây
+export const PEER_PATIENCE = 20_000; // hai máy tìm đường nối thẳng có thể mất hơn chục giây
+export const SERVER_PATIENCE = 90_000; // máy chủ miễn phí đang ngủ cần khoảng một phút để dậy
 
 /** Máy chủ phòng; 'same' là cùng địa chỉ với trang này. null nếu bản đóng gói không khai báo VITE_SERVER_URL. */
 export const SERVER_URL: string | null =
@@ -38,9 +39,9 @@ export class Online {
   private done = false;
   private handlers: Handlers;
 
-  constructor(open: OpenLink, first: ClientMessage, handlers: Handlers) {
+  constructor(open: OpenLink, first: ClientMessage, patience: number, handlers: Handlers) {
     this.handlers = handlers;
-    const timer = setTimeout(() => this.close('Không nối được vào phòng. Hãy thử cho các máy vào cùng Wi-Fi.'), PATIENCE);
+    const timer = setTimeout(() => this.close('Không nối được vào phòng. Kiểm tra mạng rồi thử lại nhé.'), patience);
     this.link = open({
       opened: () => {
         clearTimeout(timer);
@@ -132,7 +133,7 @@ export class Online {
     v.setClock((b ? mix(a.time, b.time) : a.time) / 1000);
     v.items = a.items ?? []; // máy chủ bản cũ chưa gửi vật phẩm
     v.gadgets.barrels.forEach((o, i) => { o.timer = a.barrels[i]; });
-    v.softWalls.forEach((w, i) => { w.hp = a.soft[i]; });
+    v.softWalls.forEach((w, i) => { w.hp = Number(a.soft[i]); });
     v.walls = [...this.solid, ...v.softWalls.filter((w) => w.hp > 0)];
     v.beacon.hp = a.beacon; v.charge = a.charge; v.score = a.score; this.remaining = a.left;
     if (a.state !== v.state) { this.apply(a); a.events = []; v.state = a.state; v.winner = a.win; }

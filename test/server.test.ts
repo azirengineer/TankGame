@@ -130,6 +130,15 @@ test('máy chủ phát trang game đã đóng gói, không phát tệp khác', a
   } finally { server.close(); bare.close(); rmSync(folder, { recursive: true }); }
 });
 
+test('máy chủ nén dữ liệu trận đấu', async () => {
+  const server = await startServer(0);
+  try {
+    const a = await player(server.port); a.send({ t: 'create', settings, mode: 'boss' }); await a.next(is('lobby'));
+    assert.match(a.ws.extensions, /permessage-deflate/);
+    a.send({ t: 'start' }); assert.match((await a.next(is('snap'))).soft, /^[01]+$/);
+  } finally { server.close(); }
+});
+
 test('mã phòng: máy chủ không bao giờ cấp mã bắt đầu bằng P', () => {
   for (let i = 0; i < 31; i++) { const code = makeCode((n) => i % n, false); assert.match(code, /^[2-9A-Z]{5}$/); assert.notEqual(code[0], 'P'); assert.equal(makeCode((n) => i % n, true)[0], 'P'); }
 });

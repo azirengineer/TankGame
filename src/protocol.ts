@@ -23,7 +23,7 @@ export type ServerMessage =
 interface Tank { id: number; kind: Kind; x: number; y: number; a: number; hp: number; max: number; mv: boolean; st: number; inv: number; k: number; r: number; b: number[] }
 interface Ball { id: number; x: number; y: number; o: number; l: number }
 export interface Snapshot {
-  t: 'snap'; time: number; players: Tank[]; enemies: Tank[]; shots: Ball[]; soft: number[]; barrels: number[]; items: Item[];
+  t: 'snap'; time: number; players: Tank[]; enemies: Tank[]; shots: Ball[]; soft: string; /* mỗi viên gạch một ký tự */ barrels: number[]; items: Item[];
   beacon: number; charge: number; left: number; score: number; state: Game['state']; win: number; events: GameEvent[];
 }
 
@@ -47,7 +47,7 @@ export function takeSnapshot(game: Game, time: number, events: GameEvent[], view
     shots: game.shots.filter((s) => lit(s) || game.players[s.owner!]?.team === team).map((s) => ({ id: s.id!, x: round(s.x), y: round(s.y), o: s.mine ? s.owner! : -1, l: round(s.left) })),
     items: game.items.map((i) => ({ ...i, x: round(i.x), y: round(i.y), left: round(i.left) })),
     barrels: game.gadgets.barrels.map((b) => round(b.timer)),
-    soft: game.softWalls.map((w) => Math.max(0, w.hp)), beacon: game.beacon.hp, charge: game.charge, left: game.remaining,
+    soft: game.softWalls.map((w) => (w.hp > 0 ? 1 : 0)).join(''), beacon: game.beacon.hp, charge: game.charge, left: game.remaining,
     score: game.score, state: game.state, win: game.winner, events: events.filter((e) => e.type === 'win' || e.type === 'lose' || lit(e)).map((e) => ({ ...e, x: round(e.x), y: round(e.y) })),
   };
 }

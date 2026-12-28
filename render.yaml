@@ -1,0 +1,11 @@
+# Cấu hình để Render (render.com) tự dựng game từ kho này: New > Blueprint, chọn kho, bấm Apply.
+services:
+  - type: web
+    name: tang-gac-dem
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    autoDeployTrigger: commit

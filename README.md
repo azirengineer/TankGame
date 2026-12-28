@@ -39,6 +39,9 @@ Dockerfile là `server/Dockerfile`, thư mục build là thư mục gốc:
 
     docker build -f server/Dockerfile -t tang-gac-dem .
 
+Với [Render](https://render.com): bấm New > Blueprint rồi chọn kho này, tệp `render.yaml` đã khai báo sẵn gói miễn phí ở Singapore.
+Gói này ngủ sau 15 phút vắng người và có 5 GB băng thông mỗi tháng. Dữ liệu đã nén: phòng 6 người tốn khoảng 0,13 GB (chia đội) tới 0,27 GB (săn boss) mỗi giờ.
+
 Máy chủ nghe ở cổng trong biến `PORT` (mặc định 8787). Thử trước trên máy mình: `npm run build:web`, `npm run server`, rồi mở http://localhost:8787.
 
 App đã cài thì cần biết địa chỉ đó. Tạo tệp `.env.production` rồi đóng gói lại bằng `npm run sync`:

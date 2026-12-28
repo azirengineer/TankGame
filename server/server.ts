@@ -11,6 +11,8 @@ import { Rooms, makeCode } from '../src/rooms.ts';
 
 const MAX_ROOMS = 200;
 const MAX_CLIENTS = 500;
+// Các ảnh chụp trận đấu liên tiếp gần giống nhau nên nén nhẹ cũng giảm 5 lần trở lên, miễn là nhớ được ảnh trước.
+const COMPRESSION = { threshold: 128, zlibDeflateOptions: { level: 1, windowBits: 13, memLevel: 7 }, serverMaxWindowBits: 13 };
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webmanifest': 'application/manifest+json',
@@ -38,7 +40,7 @@ export async function startServer(port: number, folder = fileURLToPath(new URL('
     res.writeHead(200, { 'content-type': file.type, 'x-content-type-options': 'nosniff', 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' });
     res.end(req.method === 'HEAD' ? undefined : file.body);
   });
-  const wss = new WebSocketServer({ server: http, maxPayload: 1024 });
+  const wss = new WebSocketServer({ server: http, maxPayload: 1024, perMessageDeflate: COMPRESSION });
   const alive = new WeakSet<WebSocket>();
 
   wss.on('connection', (socket) => {
